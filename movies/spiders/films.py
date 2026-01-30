@@ -7,12 +7,7 @@ class FilmsSpider(scrapy.Spider):
     allowed_domains = ["ru.wikipedia.org"]
 
     start_urls = [
-        # Вариант 1: по алфавиту
         "https://ru.wikipedia.org/wiki/Категория:Фильмы_по_алфавиту",
-
-        # Вариант 2: по годам (если хочешь этот вариант — раскомментируй строку ниже,
-        # а строку выше закомментируй)
-        # "https://ru.wikipedia.org/wiki/Категория:Фильмы_по_годам",
     ]
 
     custom_settings = {
@@ -22,7 +17,6 @@ class FilmsSpider(scrapy.Spider):
     }
 
     def parse(self, response):
-        # 1) ссылки на статьи (фильмы) — ограничим первыми 30 для теста
         for i, href in enumerate(response.css("#mw-pages a::attr(href)").getall()):
             if i >= 100:
                 break
@@ -30,25 +24,21 @@ class FilmsSpider(scrapy.Spider):
             if href.startswith("/wiki/") and not any(x in href for x in [":", "#"]):
                 yield response.follow(href, callback=self.parse_movie)
 
-        # 2) подкатегории
         for href in response.css("#mw-subcategories a::attr(href)").getall():
             if href.startswith("/wiki/"):
                 yield response.follow(href, callback=self.parse)
 
-        # 3) пагинация
         next_page = response.css("#mw-pages a:contains('Следующая страница')::attr(href)").get()
         if next_page:
             yield response.follow(next_page, callback=self.parse)
 
     def parse_movie(self, response):
-        # Название: сначала новый заголовок, потом обычный h1, потом <title>
         title = (
             response.css("span.mw-page-title-main::text").get()
             or response.css("h1#firstHeading::text").get()
             or response.css("title::text").get()
         )
 
-        # если взяли <title>, там будет "Название — Википедия"
         if title and " — " in title:
             title = title.split(" — ")[0]
         title = self.clean(title)
@@ -62,7 +52,6 @@ class FilmsSpider(scrapy.Spider):
             date_out = self.extract_infobox_value(response, ["Дата выхода", "Премьера"])
             year = self.find_year(date_out)
 
-        # url НЕ выдаём (по твоей просьбе)
         yield {
             "title": title,
             "genre": genre,
@@ -73,7 +62,7 @@ class FilmsSpider(scrapy.Spider):
 
     def extract_infobox_value(self, response, keys):
         """
-        Вытаскивает значение из инфобокса (таблица class=infobox) по ключам.
+        Вытаскивает значение из инфобокса по ключам
         """
         for key in keys:
             td = response.xpath(
